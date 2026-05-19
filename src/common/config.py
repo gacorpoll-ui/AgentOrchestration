@@ -29,8 +29,19 @@ class Config:
         for part in parts[:-1]:
             if part not in current:
                 current[part] = {}
+            elif not isinstance(current[part], dict):
+                raise TypeError(
+                    f"Cannot create nested key '{key}': "
+                    f"'{part}' is a scalar value, not a branch"
+                )
             current = current[part]
-        current[parts[-1]] = value
+        final_key = parts[-1]
+        if final_key in current and isinstance(current[final_key], dict) and not isinstance(value, dict):
+            raise TypeError(
+                f"Cannot set '{key}': would replace a nested branch with a scalar value. "
+                f"Set individual keys or explicitly delete the branch first."
+            )
+        current[final_key] = value
 
     def get(self, key: str, default: Any = None) -> Any:
         parts = key.split(".")

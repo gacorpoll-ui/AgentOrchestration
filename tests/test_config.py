@@ -32,6 +32,100 @@ class TestConfig:
         assert data["key1"] == "value1"
         assert data["key2"] == "value2"
 
+
+class TestNestedMergeSafety:
+    """Test suite for nested merge safety (Bounty #12 Fix)"""
+
+    def test_scalar_replaces_branch_raises_error(self):
+        """Setting scalar on key that holds a dict branch must raise TypeError"""
+        config = Config()
+        config.set("app.name", "test")
+        config.set("app.port", 8080)
+        with pytest.raises(TypeError, match="would replace a nested branch with a scalar"):
+            config.set("app", "scalar_override")
+
+    def test_scalar_replaces_branch_from_file(self, tmp_path):
+        """Loaded config with nested branch must reject scalar override"""
+        config_file = tmp_path / "config.json"
+        config_file.write_text('{"app": {"name": "test", "port": 8080}}')
+        config = Config(str(config_file))
+        with pytest.raises(TypeError, match="would replace a nested branch with a scalar"):
+            config.set("app", "override")
+
+    def test_nested_key_through_scalar_raises_error(self):
+        """Setting nested key through existing scalar must raise TypeError"""
+        config = Config()
+        config.set("app", "scalar_value")
+        with pytest.raises(TypeError, match="is a scalar value, not a branch"):
+            config.set("app.name", "test")
+
+    def test_branch_preserved_after_failed_override(self):
+        """After a failed scalar override, original branch must be intact"""
+        config = Config()
+        config.set("app.name", "test")
+        config.set("app.port", 8080)
+        with pytest.raises(TypeError):
+            config.set("app", "override")
+        assert config.get("app.name") == "test"
+        assert config.get("app.port") == 8080
+
+    def test_dict_to_dict_replacement_allowed(self):
+        """Replacing a branch with another dict should be allowed"""
+        config = Config()
+        config.set("app.name", "test")
+        config.set("app", {"name": "new_app", "version": "2.0"})
+        assert config.get("app.name") == "new_app"
+        assert config.get("app.version") == "2.0"
+
+    def test_scalar_to_scalar_replacement_allowed(self):
+        """Replacing a scalar with another scalar should work normally"""
+        config = Config()
+        config.set("app.name", "old")
+        config.set("app.name", "new")
+        assert config.get("app.name") == "new"
+
+    def test_new_key_creation_still_works(self):
+        """Creating new nested keys from scratch should still work"""
+        config = Config()
+        config.set("a.b.c.d", "deep_value")
+        assert config.get("a.b.c.d") == "deep_value"
+
+    def test_env_override_scalar_on_branch_raises(self, tmp_path, monkeypatch):
+        """Env variable AO_APP should not silently replace app branch"""
+        config_file = tmp_path / "config.json"
+        config_file.write_text('{"app": {"name": "test", "port": 8080}}')
+        monkeypatch.setenv("AO_APP", "scalar_override")
+        with pytest.raises(TypeError, match="would replace a nested branch with a scalar"):
+            Config(str(config_file))
+
+    def test_env_override_nested_key_allowed(self, tmp_path, monkeypatch):
+        """Env variable AO_APP_NAME should correctly set app.name"""
+        config_file = tmp_path / "config.json"
+        config_file.write_text('{"app": {"name": "test", "port": 8080}}')
+        monkeypatch.setenv("AO_APP_NAME", "env_override")
+        config = Config(str(config_file))
+        assert config.get("app.name") == "env_override"
+
+    def test_deeply_nested_scalar_through_scalar(self):
+        """Multi-level traverse through scalar must fail at first scalar"""
+        config = Config()
+        config.set("a", "flat")
+        with pytest.raises(TypeError, match="'a' is a scalar value, not a branch"):
+            config.set("a.b.c", "deep")
+
+    def test_multiple_branches_independent(self):
+        """Protecting one branch must not affect other branches"""
+        config = Config()
+        config.set("db.host", "localhost")
+        config.set("db.port", 5432)
+        config.set("cache.host", "redis")
+        with pytest.raises(TypeError):
+            config.set("db", "flat_override")
+        # cache branch must be unaffected
+        assert config.get("cache.host") == "redis"
+        # db branch must be preserved
+        assert config.get("db.host") == "localhost"
+
 # 2019-02-01T18:58:35 update
 
 # 2019-07-31T13:45:15 update
