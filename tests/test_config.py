@@ -1,5 +1,6 @@
 import pytest
 from src.common.config import Config
+from src.agent.sandbox import ResourceLimits
 
 
 class TestConfig:
@@ -31,6 +32,71 @@ class TestConfig:
         data = config.to_dict()
         assert data["key1"] == "value1"
         assert data["key2"] == "value2"
+
+
+class TestResourceLimitValidation:
+    """Test suite for ResourceLimits validation (Bounty #5 Fix)"""
+
+    def test_validate_resource_limit_value_positive(self):
+        """Valid positive values should pass without error"""
+        Config.validate_resource_limit_value(60, "cpu_time")
+        Config.validate_resource_limit_value(512, "memory_mb")
+        Config.validate_resource_limit_value(100, "disk_mb")
+
+    def test_validate_resource_limit_value_zero(self):
+        """Zero values should be allowed (disables limit)"""
+        Config.validate_resource_limit_value(0, "cpu_time")
+        Config.validate_resource_limit_value(0, "memory_mb")
+        Config.validate_resource_limit_value(0, "disk_mb")
+
+    def test_validate_resource_limit_value_negative_cpu_time(self):
+        """Negative cpu_time should raise ValueError"""
+        with pytest.raises(ValueError, match="cpu_time must be a non-negative number"):
+            Config.validate_resource_limit_value(-1, "cpu_time")
+
+    def test_validate_resource_limit_value_negative_memory_mb(self):
+        """Negative memory_mb should raise ValueError"""
+        with pytest.raises(ValueError, match="memory_mb must be a non-negative number"):
+            Config.validate_resource_limit_value(-512, "memory_mb")
+
+    def test_validate_resource_limit_value_negative_disk_mb(self):
+        """Negative disk_mb should raise ValueError"""
+        with pytest.raises(ValueError, match="disk_mb must be a non-negative number"):
+            Config.validate_resource_limit_value(-100, "disk_mb")
+
+    def test_validate_resource_limit_value_string(self):
+        """String values should raise ValueError"""
+        with pytest.raises(ValueError, match="cpu_time must be a non-negative number"):
+            Config.validate_resource_limit_value("60", "cpu_time")
+
+    def test_resourcelimits_valid_values(self):
+        """ResourceLimits with valid values should initialize without error"""
+        limits = ResourceLimits(cpu_time=120, memory_mb=1024, disk_mb=500)
+        assert limits.cpu_time == 120
+        assert limits.memory_mb == 1024
+        assert limits.disk_mb == 500
+
+    def test_resourcelimits_negative_cpu_time(self):
+        """ResourceLimits with negative cpu_time should raise ValueError"""
+        with pytest.raises(ValueError, match="cpu_time must be a non-negative number"):
+            ResourceLimits(cpu_time=-1, memory_mb=512, disk_mb=100)
+
+    def test_resourcelimits_negative_memory_mb(self):
+        """ResourceLimits with negative memory_mb should raise ValueError"""
+        with pytest.raises(ValueError, match="memory_mb must be a non-negative number"):
+            ResourceLimits(cpu_time=60, memory_mb=-512, disk_mb=100)
+
+    def test_resourcelimits_negative_disk_mb(self):
+        """ResourceLimits with negative disk_mb should raise ValueError"""
+        with pytest.raises(ValueError, match="disk_mb must be a non-negative number"):
+            ResourceLimits(cpu_time=60, memory_mb=512, disk_mb=-100)
+
+    def test_resourcelimits_default_values(self):
+        """ResourceLimits with defaults should work"""
+        limits = ResourceLimits()
+        assert limits.cpu_time == 60
+        assert limits.memory_mb == 512
+        assert limits.disk_mb == 100
 
 # 2019-02-01T18:58:35 update
 

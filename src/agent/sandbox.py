@@ -2,13 +2,23 @@
 
 import os
 import tempfile
-import resource
 from typing import Dict, Optional
 from pathlib import Path
+
+try:
+    import resource
+    _HAS_RESOURCE = True
+except ImportError:
+    _HAS_RESOURCE = False
+
+from src.common.config import Config
 
 
 class ResourceLimits:
     def __init__(self, cpu_time: int = 60, memory_mb: int = 512, disk_mb: int = 100):
+        Config.validate_resource_limit_value(cpu_time, "cpu_time")
+        Config.validate_resource_limit_value(memory_mb, "memory_mb")
+        Config.validate_resource_limit_value(disk_mb, "disk_mb")
         self.cpu_time = cpu_time
         self.memory_mb = memory_mb
         self.disk_mb = disk_mb
@@ -37,11 +47,14 @@ class AgentSandbox:
         return self._sandboxes.get(agent_id)
 
     def apply_limits(self, agent_id: str, limits: ResourceLimits) -> None:
+        if not _HAS_RESOURCE:
+            return
+        import resource as _res
         try:
-            resource.setrlimit(resource.RLIMIT_CPU, (limits.cpu_time, limits.cpu_time))
+            _res.setrlimit(_res.RLIMIT_CPU, (limits.cpu_time, limits.cpu_time))
             mem_bytes = limits.memory_mb * 1024 * 1024
-            resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))
-        except (ValueError, resource.error) as e:
+            _res.setrlimit(_res.RLIMIT_AS, (mem_bytes, mem_bytes))
+        except (ValueError, OSError):
             pass
 
     def cleanup_all(self) -> None:

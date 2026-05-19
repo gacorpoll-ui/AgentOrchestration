@@ -50,6 +50,11 @@ class Config:
     def to_dict(self) -> Dict:
         return self._data
 
+    @staticmethod
+    def validate_resource_limit_value(value: int, name: str) -> None:
+        if not isinstance(value, (int, float)) or value < 0:
+            raise ValueError(f"{name} must be a non-negative number")
+
 # 2019-03-14T15:29:32 update
 
 # 2019-05-06T15:01:41 update
